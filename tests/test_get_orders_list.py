@@ -1,7 +1,8 @@
 import allure
 
-from data import ErrorMessages, NotFoundIds
-from helpers import get_orders
+from data import NotFoundIds
+from helpers import courier_with_id_not_found
+from api_client import get_orders
 
 
 @allure.feature("Список заказов")
@@ -22,6 +23,4 @@ class TestGetOrdersList:
         response = get_orders(courier_id=NotFoundIds.COURIER_ID)
         assert response.status_code == 404
         assert response.json()["code"] == 404
-        assert response.json()["message"] == ErrorMessages.courier_with_id_not_found(
-            NotFoundIds.COURIER_ID
-        )
+        assert response.json()["message"] == courier_with_id_not_found(NotFoundIds.COURIER_ID)

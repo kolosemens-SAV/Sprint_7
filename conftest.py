@@ -1,8 +1,8 @@
 import pytest
 
 from data import OrderData
-from helpers import (
-    generate_courier_payload,
+from helpers import generate_courier_payload
+from api_client import (
     create_courier,
     login_courier,
     delete_courier,

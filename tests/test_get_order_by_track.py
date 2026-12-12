@@ -1,7 +1,7 @@
 import allure
 
 from data import ErrorMessages, NotFoundIds
-from helpers import get_order_by_track, get_order_by_track_raw
+from api_client import get_order_by_track, get_order_by_track_raw
 
 
 @allure.feature("Получение заказа по треку")

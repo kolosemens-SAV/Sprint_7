@@ -2,7 +2,8 @@ import allure
 import pytest
 
 from data import ErrorMessages
-from helpers import create_courier, generate_courier_payload
+from helpers import generate_courier_payload
+from api_client import create_courier
 
 
 @allure.feature("Создание курьера")

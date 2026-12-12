@@ -1,7 +1,7 @@
 import allure
 
 from data import ErrorMessages, NotFoundIds
-from helpers import delete_courier, delete_courier_without_id
+from api_client import delete_courier, delete_courier_without_id
 
 
 @allure.feature("Удаление курьера")

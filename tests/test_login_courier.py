@@ -2,7 +2,7 @@ import allure
 import pytest
 
 from data import CourierData, ErrorMessages
-from helpers import login_courier, login_courier_raw
+from api_client import login_courier, login_courier_raw
 
 
 @allure.feature("Логин курьера")

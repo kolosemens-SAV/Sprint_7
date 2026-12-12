@@ -12,7 +12,7 @@ class Urls:
 
 
 class CourierData:
-    """Тестовые данные для курьеров (литералы из тестов)."""
+    """Тестовые данные для курьеров."""
     WRONG_PASSWORD = "wrong_password_123"
     NONEXISTENT_LOGIN = "nonexistent_login_xyz"
     ANY_PASSWORD = "any_password"
@@ -64,7 +64,3 @@ class ErrorMessages:
     # Общее
     NOT_FOUND = "Not Found."
     SERVICE_UNAVAILABLE = "Service unavailable"
-
-    @staticmethod
-    def courier_with_id_not_found(courier_id: int) -> str:
-        return f"Курьер с идентификатором {courier_id} не найден"

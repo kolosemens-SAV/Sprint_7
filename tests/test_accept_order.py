@@ -1,7 +1,7 @@
 import allure
 
 from data import ErrorMessages, NotFoundIds
-from helpers import accept_order, accept_order_without_order_id
+from api_client import accept_order, accept_order_without_order_id
 
 
 @allure.feature("Принятие заказа")
