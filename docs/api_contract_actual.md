@@ -224,5 +224,4 @@ curl -i "https://qa-scooter.praktikum-services.ru/api/v1/orders?courierId=999999
 реальные коды (404, 409, 400) и тексты сообщений.
 
 Дефекты не маскируются: тесты на login без password помечены
-skip, тест на /orders падает честно — ревьюер видит реальную
-картину.
+skip, тест на /orders падает.
