@@ -1,73 +1,100 @@
 import pytest
 
+from data import OrderData
 from helpers import (
-    register_new_courier_and_return_login_password,
+    generate_courier_payload,
+    create_courier,
     login_courier,
     delete_courier,
-    request_with_retry,
+    create_order,
+    cancel_order,
+    get_order_id_by_track,
 )
-from urls import Urls
+
+
+@pytest.fixture
+def courier_payload():
+    return generate_courier_payload()
+
+
+@pytest.fixture
+def created_courier():
+    """Только данные — создание в тесте. Удаление после теста."""
+    payload = generate_courier_payload()
+    yield payload
+    login_resp = login_courier(payload["login"], payload["password"])
+    if login_resp.status_code == 200:
+        delete_courier(login_resp.json()["id"])
 
 
 @pytest.fixture
 def courier():
-    """Создаёт курьера перед тестом, удаляет после."""
-    login_pass = register_new_courier_and_return_login_password()
-    if not login_pass:
-        pytest.fail("Не удалось создать курьера для теста (стенд недоступен)")
-
-    yield login_pass
-
-    courier_id = login_courier(login_pass[0], login_pass[1])
-    if courier_id:
-        delete_courier(courier_id)
-
-
-@pytest.fixture
-def courier_with_id(courier):
     """
-    Возвращает (id, login, password, firstName) созданного курьера.
-    Если /courier/login завис (504/таймаут) — это инфраструктурный сбой,
-    помечаем тест xfail, а не роняем его.
+    Создаёт курьера, удаляет после теста.
+    При 409 (логин занят) — пробует новый логин (до 3 попыток).
     """
-    courier_id = login_courier(courier[0], courier[1])
-    if not courier_id:
-        pytest.xfail("Стенд недоступен: /courier/login не вернул id (504/таймаут)")
-    return courier_id, courier[0], courier[1], courier[2]
+    payload = None
+    response = None
+    for _ in range(3):
+        payload = generate_courier_payload()
+        response = create_courier(payload)
+        if response.status_code == 201:
+            break
+        if response.status_code != 409:
+            pytest.fail(f"Не удалось создать курьера: {response.status_code} {response.text}")
 
-
-@pytest.fixture
-def order_track():
-    """
-    Создаёт заказ, возвращает track. После теста пытается отменить заказ.
-    При 5xx/таймауте — xfail.
-    """
-    payload = {
-        "firstName": "Naruto",
-        "lastName": "Uchiha",
-        "address": "Konoha, 142 apt.",
-        "metroStation": 4,
-        "phone": "+7 800 355 35 35",
-        "rentTime": 5,
-        "deliveryDate": "2025-01-01",
-        "comment": "Saske, come back to Konoha",
-        "color": ["BLACK"],
-    }
-    response = request_with_retry("POST", Urls.ORDERS, json=payload, timeout=15)
-
-    if response is None or response.status_code >= 500:
-        pytest.xfail(
-            f"Стенд недоступен (5xx/таймаут) при создании заказа "
-            f"(status={response.status_code if response else 'None'})"
+    if response.status_code != 201:
+        pytest.fail(
+            f"Не удалось создать курьера за 3 попытки: {response.status_code} {response.text}"
         )
 
-    assert response.status_code == 201, (
-        f"Не удалось создать заказ: status={response.status_code}"
-    )
+    yield payload
+
+    login_resp = login_courier(payload["login"], payload["password"])
+    if login_resp.status_code == 200:
+        delete_courier(login_resp.json()["id"])
+
+
+@pytest.fixture
+def courier_id(courier):
+    login_resp = login_courier(courier["login"], courier["password"])
+    if login_resp.status_code != 200:
+        pytest.fail(f"Не удалось залогинить курьера: {login_resp.status_code}")
+    return login_resp.json()["id"]
+
+
+@pytest.fixture
+def order_payload_factory():
+    def factory(color=None):
+        payload = {**OrderData.BASE_PAYLOAD}
+        if color is not None:
+            payload["color"] = color
+        return payload
+    return factory
+
+
+@pytest.fixture
+def created_order(order_payload_factory):
+    payload = order_payload_factory()
+    response = create_order(payload)
+    if response.status_code != 201:
+        pytest.fail(f"Не удалось создать заказ: {response.status_code} {response.text}")
     track = response.json()["track"]
-
     yield track
+    cancel_order(track)
 
-    request_with_retry(
-        "PUT", Urls.ORDERS_CANCEL, params={"track": track}, timeout=15
-    )
+
+@pytest.fixture
+def order_id(created_order):
+    return get_order_id_by_track(created_order)
+
+
+@pytest.fixture
+def created_order_with_color(request, order_payload_factory):
+    color = request.param
+    payload = order_payload_factory(color=color)
+    response = create_order(payload)
+    if response.status_code != 201:
+        pytest.fail(f"Не удалось создать заказ: {response.status_code}")
+    yield response
+    cancel_order(response.json()["track"])

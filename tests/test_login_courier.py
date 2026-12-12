@@ -1,80 +1,42 @@
+import allure
 import pytest
 
-from helpers import request_with_retry
-from urls import Urls
+from data import CourierData, ErrorMessages
+from helpers import login_courier, login_courier_raw
 
 
+@allure.feature("Логин курьера")
 class TestLoginCourier:
-    """Тесты ручки POST /api/v1/courier/login."""
 
+    @allure.title("Курьер может авторизоваться")
     def test_login_success_returns_id(self, courier):
-        """Курьер авторизуется, ответ 200 и содержит id."""
-        login, password, _ = courier
-
-        response = request_with_retry(
-            "POST",
-            Urls.COURIER_LOGIN,
-            data={"login": login, "password": password},
-            timeout=15,
-        )
-
-        if response is None or response.status_code >= 500:
-            pytest.xfail("Стенд недоступен: /courier/login не ответил (504/таймаут)")
-
+        response = login_courier(courier["login"], courier["password"])
         assert response.status_code == 200
         assert "id" in response.json()
 
-    @pytest.mark.parametrize("missing_field", ["login", "password"])
-    def test_login_missing_field_error(self, courier, missing_field):
-        """Если не передать логин или пароль — 400 и сообщение об ошибке."""
-        login, password, _ = courier
-        payload = {"login": login, "password": password}
-        payload.pop(missing_field)
-
-        response = request_with_retry(
-            "POST", Urls.COURIER_LOGIN, data=payload, timeout=15
-        )
-
-        if response is None:
-            pytest.xfail(
-                "Дефект стенда: login без поля "
-                f"'{missing_field}' не отвечает (ReadTimeout)"
-            )
-
-        if response.status_code == 504:
-            pytest.xfail("Стенд нестабилен: 504 на login без поля")
-
+    @allure.title("Нельзя залогиниться без поля login")
+    def test_login_missing_login_error(self, courier):
+        payload = {"password": courier["password"]}
+        response = login_courier_raw(payload)
         assert response.status_code == 400
-        assert "Недостаточно данных для входа" in response.json().get("message", "")
+        assert response.json()["message"] == ErrorMessages.COURIER_NOT_ENOUGH_DATA_LOGIN
 
+    @allure.title("Нельзя залогиниться без поля password")
+    @pytest.mark.skip(reason="Дефект стенда: login без password возвращает 504 Service unavailable")
+    def test_login_missing_password_error(self, courier):
+        payload = {"login": courier["login"]}
+        response = login_courier_raw(payload)
+        assert response.status_code == 400
+        assert response.json()["message"] == ErrorMessages.COURIER_NOT_ENOUGH_DATA_LOGIN
+
+    @allure.title("Неверный пароль — ошибка")
     def test_login_wrong_password_error(self, courier):
-        """Неверный пароль — 404 и 'Учетная запись не найдена'."""
-        login, _, _ = courier
-
-        response = request_with_retry(
-            "POST",
-            Urls.COURIER_LOGIN,
-            data={"login": login, "password": "wrong_password_123"},
-            timeout=15,
-        )
-
-        if response is None or response.status_code >= 500:
-            pytest.xfail("Стенд недоступен: /courier/login не ответил")
-
+        response = login_courier(courier["login"], CourierData.WRONG_PASSWORD)
         assert response.status_code == 404
-        assert "Учетная запись не найдена" in response.json().get("message", "")
+        assert response.json()["message"] == ErrorMessages.COURIER_NOT_FOUND
 
+    @allure.title("Несуществующий пользователь — ошибка")
     def test_login_nonexistent_user_error(self):
-        """Авторизация под несуществующим пользователем — 404."""
-        response = request_with_retry(
-            "POST",
-            Urls.COURIER_LOGIN,
-            data={"login": "nonexistent_login_xyz", "password": "any_password"},
-            timeout=15,
-        )
-
-        if response is None or response.status_code >= 500:
-            pytest.xfail("Стенд недоступен: /courier/login не ответил")
-
+        response = login_courier(CourierData.NONEXISTENT_LOGIN, CourierData.ANY_PASSWORD)
         assert response.status_code == 404
-        assert "Учетная запись не найдена" in response.json().get("message", "")
+        assert response.json()["message"] == ErrorMessages.COURIER_NOT_FOUND

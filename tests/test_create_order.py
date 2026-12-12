@@ -1,38 +1,21 @@
+import allure
 import pytest
-import requests
 
-from urls import Urls
+from data import OrderData
 
 
+@allure.feature("Создание заказа")
 class TestCreateOrder:
-    """Тесты ручки POST /api/v1/orders."""
 
-    base_payload = {
-        "firstName": "Naruto",
-        "lastName": "Uchiha",
-        "address": "Konoha, 142 apt.",
-        "metroStation": 4,
-        "phone": "+7 800 355 35 35",
-        "rentTime": 5,
-        "deliveryDate": "2025-01-01",
-        "comment": "Saske, come back to Konoha",
-    }
-
+    @allure.title("Создание заказа с цветом {color}")
     @pytest.mark.parametrize(
-        "color",
-        [
-            pytest.param(["BLACK"], id="only_black"),
-            pytest.param(["GREY"], id="only_grey"),
-            pytest.param(["BLACK", "GREY"], id="both_colors"),
-            pytest.param([], id="no_color"),
-        ],
+        "created_order_with_color",
+        [["BLACK"], ["GREY"], ["BLACK", "GREY"], []],
+        indirect=True,
+        ids=["only_black", "only_grey", "both_colors", "no_color"],
     )
-    def test_create_order_with_colors(self, color):
-        """Заказ создаётся с любым набором цветов, в ответе есть track."""
-        payload = {**self.base_payload, "color": color}
-
-        response = requests.post(Urls.ORDERS, json=payload, timeout=15)
-
+    def test_create_order_with_colors(self, created_order_with_color):
+        response = created_order_with_color
         assert response.status_code == 201
         body = response.json()
         assert "track" in body

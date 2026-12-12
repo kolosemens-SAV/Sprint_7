@@ -2,19 +2,19 @@ import random
 import string
 import time
 
+import allure
 import requests
 
-from urls import Urls
+from data import Urls
 
 
+@allure.step("Сгенерировать строку длиной {length}")
 def generate_random_string(length: int = 10) -> str:
-    """Генерирует строку из букв нижнего регистра заданной длины."""
-    letters = string.ascii_lowercase
-    return ''.join(random.choice(letters) for _ in range(length))
+    return ''.join(random.choice(string.ascii_lowercase) for _ in range(length))
 
 
+@allure.step("Сгенерировать данные курьера")
 def generate_courier_payload() -> dict:
-    """Генерирует тело запроса для создания нового курьера."""
     return {
         "login": generate_random_string(),
         "password": generate_random_string(),
@@ -22,70 +22,97 @@ def generate_courier_payload() -> dict:
     }
 
 
-def request_with_retry(
-    method: str,
-    url: str,
-    retries: int = 3,
-    delay: float = 2.0,
-    **kwargs,
-):
+def _request(method: str, url: str, retries: int = 3, delay: float = 2.0, **kwargs):
     """
-    Универсальный помощник: выполняет HTTP-запрос с ретраями.
-
-    Обрабатывает нестабильность стенда:
-      - 5xx (502/503/504) → ретрай;
-      - ReadTimeout / ConnectionError → ретрай.
-
-    Возвращает:
-      - последний успешный ответ (2xx/4xx);
-      - последний 5xx-ответ, если все попытки дали 5xx;
-      - None, если все попытки завершились исключением.
+    HTTP-запрос с ретраями на 5xx и сетевые ошибки.
+    Если все попытки провалились — пробрасывает последнее исключение.
     """
-    last_response = None
+    last_exc = None
     for _ in range(retries):
         try:
-            last_response = requests.request(method, url, **kwargs)
-        except requests.exceptions.RequestException:
+            response = requests.request(method, url, timeout=15, **kwargs)
+        except requests.exceptions.RequestException as exc:
+            last_exc = exc
             time.sleep(delay)
             continue
 
-        if 500 <= last_response.status_code < 600:
+        if 500 <= response.status_code < 600:
             time.sleep(delay)
             continue
 
-        return last_response
+        return response
 
-    return last_response
-
-
-def register_new_courier_and_return_login_password(retries: int = 3) -> list:
-    """
-    Регистрирует нового курьера.
-    Возвращает [login, password, firstName] при успехе, иначе [].
-    """
-    for _ in range(retries):
-        payload = generate_courier_payload()
-        response = request_with_retry("POST", Urls.COURIER, data=payload, timeout=15)
-        if response is not None and response.status_code == 201:
-            return [payload["login"], payload["password"], payload["firstName"]]
-    return []
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError(f"Запрос {method} {url} не удался за {retries} попыток")
 
 
+@allure.step("Создать курьера: {payload}")
+def create_courier(payload: dict):
+    return _request("POST", Urls.COURIER, data=payload)
+
+
+@allure.step("Залогинить курьера: login={login}")
 def login_courier(login: str, password: str):
-    """Возвращает id курьера или None при неудаче."""
-    response = request_with_retry(
-        "POST",
-        Urls.COURIER_LOGIN,
-        data={"login": login, "password": password},
-        timeout=15,
-    )
-    if response is not None and response.status_code == 200:
-        return response.json().get("id")
-    return None
+    return _request("POST", Urls.COURIER_LOGIN, data={"login": login, "password": password})
 
 
+@allure.step("Залогинить курьера с неполными данными: {payload}")
+def login_courier_raw(payload: dict):
+    return _request("POST", Urls.COURIER_LOGIN, data=payload)
+
+
+@allure.step("Удалить курьера id={courier_id}")
 def delete_courier(courier_id: int):
-    """Удаляет курьера по id (id в path)."""
-    return request_with_retry(
-        "DELETE", f"{Urls.COURIER}/{courier_id}", timeout=15
-    )
+    return _request("DELETE", f"{Urls.COURIER}/{courier_id}")
+
+
+@allure.step("Удалить курьера без id")
+def delete_courier_without_id():
+    return _request("DELETE", Urls.COURIER)
+
+
+@allure.step("Создать заказ")
+def create_order(payload: dict):
+    return _request("POST", Urls.ORDERS, json=payload)
+
+
+@allure.step("Отменить заказ: track={track}")
+def cancel_order(track: int):
+    return _request("PUT", Urls.ORDERS_CANCEL, params={"track": track})
+
+
+@allure.step("Получить список заказов")
+def get_orders(limit: int = 10, page: int = 0, courier_id: int = None):
+    params = {"limit": limit, "page": page}
+    if courier_id is not None:
+        params["courierId"] = courier_id
+    return _request("GET", Urls.ORDERS, params=params)
+
+
+@allure.step("Получить заказ по треку: t={track}")
+def get_order_by_track(track: int):
+    return _request("GET", Urls.ORDERS_TRACK, params={"t": track})
+
+
+@allure.step("Получить заказ без трека")
+def get_order_by_track_raw():
+    return _request("GET", Urls.ORDERS_TRACK)
+
+
+@allure.step("Получить id заказа по треку: t={track}")
+def get_order_id_by_track(track: int) -> int:
+    return get_order_by_track(track).json()["order"]["id"]
+
+
+@allure.step("Принять заказ: order_id={order_id}, courierId={courier_id}")
+def accept_order(order_id: int, courier_id: int = None):
+    params = {}
+    if courier_id is not None:
+        params["courierId"] = courier_id
+    return _request("PUT", f"{Urls.ORDERS_ACCEPT}/{order_id}", params=params)
+
+
+@allure.step("Принять заказ без id заказа: courierId={courier_id}")
+def accept_order_without_order_id(courier_id: int):
+    return _request("PUT", Urls.ORDERS_ACCEPT, params={"courierId": courier_id})
